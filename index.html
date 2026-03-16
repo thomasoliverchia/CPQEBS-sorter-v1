@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Service Summary Tool</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:        #0d0f14;
+    --surface:   #151820;
+    --card:      #1c2030;
+    --card2:     #181d2a;
+    --border:    #2a3045;
+    --accent:    #4f8ef7;
+    --accent2:   #7b5cf0;
+    --success:   #2dd6a0;
+    --error:     #f76f6f;
+    --text:      #e8ecf5;
+    --muted:     #6b7799;
+    --font-head: 'DM Mono', 'Courier New', monospace;
+    --font-body: 'Inter', 'Segoe UI', sans-serif;
+    --radius:    10px;
+    --shadow:    0 4px 32px rgba(0,0,0,.45);
+  }
+
+  @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Inter:wght@400;500;600&display=swap');
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-body);
+    font-size: 14px;
+    line-height: 1.6;
+    min-height: 100vh;
+    background-image:
+      radial-gradient(ellipse 80% 60% at 20% -10%, rgba(79,142,247,.08) 0%, transparent 60%),
+      radial-gradient(ellipse 60% 50% at 80% 110%, rgba(123,92,240,.07) 0%, transparent 60%);
+  }
+
+  .wrapper { max-width: 1280px; margin: 0 auto; padding: 0 24px 80px; }
+
+  /* ── Header ── */
+  header {
+    padding: 48px 0 40px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 40px;
+    display: flex; align-items: flex-end; gap: 16px;
+  }
+  .logo-mark {
+    width: 38px; height: 38px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--font-head); font-size: 15px; font-weight: 500;
+    color: #fff; flex-shrink: 0; margin-bottom: 2px;
+  }
+  .header-text h1 {
+    font-family: var(--font-head); font-size: 22px; font-weight: 500;
+    letter-spacing: -.3px; color: var(--text);
+  }
+  .header-text p { font-size: 13px; color: var(--muted); margin-top: 2px; }
+
+  /* ── Upload Grid ── */
+  .upload-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 48px; }
+  @media (max-width: 720px) { .upload-grid { grid-template-columns: 1fr; } }
+
+  .upload-card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 28px;
+    position: relative; transition: border-color .2s;
+  }
+  .upload-card.has-file { border-color: rgba(79,142,247,.4); }
+  .upload-card.has-error { border-color: rgba(247,111,111,.4); }
+
+  .upload-label {
+    display: flex; align-items: center; gap: 10px;
+    font-family: var(--font-head); font-size: 11px;
+    letter-spacing: .12em; text-transform: uppercase;
+    color: var(--muted); margin-bottom: 16px;
+  }
+  .upload-label .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex-shrink: 0; }
+  .upload-label .dot.ebs { background: var(--accent2); }
+
+  .drop-zone {
+    border: 1.5px dashed var(--border); border-radius: 8px;
+    padding: 28px 20px; text-align: center; cursor: pointer;
+    transition: background .2s, border-color .2s; position: relative;
+  }
+  .drop-zone:hover, .drop-zone.drag-over { background: rgba(79,142,247,.05); border-color: var(--accent); }
+  .drop-zone input[type="file"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+  .drop-icon { font-size: 28px; margin-bottom: 8px; }
+  .drop-text { font-size: 13px; color: var(--muted); }
+  .drop-text span { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+
+  .file-badge {
+    display: none; align-items: center; gap: 8px; margin-top: 14px;
+    background: rgba(45,214,160,.08); border: 1px solid rgba(45,214,160,.25);
+    border-radius: 6px; padding: 8px 12px; font-size: 12px;
+    color: var(--success); font-family: var(--font-head); word-break: break-all;
+  }
+  .file-badge.visible { display: flex; }
+
+  .error-badge {
+    display: none; align-items: center; gap: 8px; margin-top: 14px;
+    background: rgba(247,111,111,.08); border: 1px solid rgba(247,111,111,.25);
+    border-radius: 6px; padding: 8px 12px; font-size: 12px;
+    color: var(--error); font-family: var(--font-head);
+  }
+  .error-badge.visible { display: flex; }
+
+  .spinner-wrap {
+    display: none; align-items: center; gap: 10px;
+    margin-top: 14px; font-size: 12px; color: var(--muted);
+  }
+  .spinner-wrap.visible { display: flex; }
+  .spinner {
+    width: 14px; height: 14px; border: 2px solid var(--border);
+    border-top-color: var(--accent); border-radius: 50%;
+    animation: spin .7s linear infinite; flex-shrink: 0;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── Section Head ── */
+  .section-head { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+  .section-head h2 {
+    font-family: var(--font-head); font-size: 13px; font-weight: 500;
+    letter-spacing: .1em; text-transform: uppercase; color: var(--text); white-space: nowrap;
+  }
+  .section-head .line { flex: 1; height: 1px; background: var(--border); }
+  .badge-count {
+    font-family: var(--font-head); font-size: 11px; padding: 2px 8px;
+    border-radius: 20px; background: rgba(79,142,247,.12); color: var(--accent);
+    border: 1px solid rgba(79,142,247,.25); white-space: nowrap;
+  }
+  .badge-count.ebs { background: rgba(123,92,240,.12); color: var(--accent2); border-color: rgba(123,92,240,.25); }
+
+  /* ── Toolbar ── */
+  .table-toolbar {
+    display: flex; align-items: center; gap: 10px;
+    margin-bottom: 12px; flex-wrap: wrap;
+  }
+  .global-search {
+    flex: 1; min-width: 180px; max-width: 320px;
+    background: var(--card2); border: 1px solid var(--border);
+    border-radius: 7px; padding: 7px 12px;
+    color: var(--text); font-family: var(--font-body); font-size: 13px;
+    outline: none; transition: border-color .15s;
+  }
+  .global-search::placeholder { color: var(--muted); }
+  .global-search:focus { border-color: var(--accent); }
+
+  .btn-clear-filters {
+    background: transparent; border: 1px solid var(--border);
+    border-radius: 7px; padding: 6px 14px;
+    color: var(--muted); font-family: var(--font-body); font-size: 12px;
+    cursor: pointer; transition: border-color .15s, color .15s; white-space: nowrap;
+  }
+  .btn-clear-filters:hover { border-color: var(--accent); color: var(--accent); }
+
+  .filter-status {
+    font-size: 12px; color: var(--muted); font-family: var(--font-head); margin-left: auto;
+  }
+  .filter-status.active { color: var(--accent); }
+
+  /* ── Results Section ── */
+  .result-section { margin-bottom: 52px; animation: fadeUp .35s ease both; }
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+  .result-section.hidden { display: none; }
+
+  /* ── Table Wrapper ── */
+  .table-wrap {
+    border: 1px solid var(--border); border-radius: var(--radius);
+    overflow: auto; max-height: 520px;
+    background: var(--card); box-shadow: var(--shadow);
+    scrollbar-width: thin; scrollbar-color: var(--border) transparent;
+  }
+  .table-wrap::-webkit-scrollbar { width: 6px; height: 6px; }
+  .table-wrap::-webkit-scrollbar-track { background: transparent; }
+  .table-wrap::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  /* Fixed layout so col widths are strictly respected */
+  table { width: 100%; border-collapse: collapse; font-size: 13px; table-layout: fixed; }
+
+  /* Two sticky header rows */
+  thead { position: sticky; top: 0; z-index: 3; }
+
+  thead tr.sort-row { background: #1a1f2e; }
+  thead tr.sort-row th {
+    padding: 11px 14px;
+    font-family: var(--font-head); font-size: 11px; font-weight: 500;
+    letter-spacing: .09em; text-transform: uppercase;
+    color: var(--muted); text-align: left;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap; cursor: pointer; user-select: none;
+    transition: color .15s, background .15s;
+    /* needed so the resize handle can overflow */
+    position: relative; overflow: visible;
+  }
+  thead tr.sort-row th:hover { color: var(--text); background: rgba(79,142,247,.06); }
+  thead tr.sort-row th.sort-asc,
+  thead tr.sort-row th.sort-desc { color: var(--accent); }
+
+  .sort-icon {
+    display: inline-block; margin-left: 5px;
+    font-style: normal; opacity: .4; font-size: 10px;
+  }
+  th.sort-asc .sort-icon, th.sort-desc .sort-icon { opacity: 1; }
+
+  thead tr.filter-row { background: #161b28; }
+  thead tr.filter-row th {
+    padding: 5px 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  thead tr.filter-row th input {
+    width: 100%; background: var(--card2);
+    border: 1px solid var(--border); border-radius: 5px;
+    padding: 5px 8px; color: var(--text);
+    font-family: var(--font-body); font-size: 12px;
+    outline: none; transition: border-color .15s; min-width: 0;
+  }
+  thead tr.filter-row th input::placeholder { color: var(--muted); opacity: .7; }
+  thead tr.filter-row th input:focus { border-color: var(--accent); }
+
+  tbody tr { border-bottom: 1px solid rgba(42,48,69,.6); transition: background .12s; }
+  tbody tr:last-child { border-bottom: none; }
+  tbody tr:hover { background: rgba(79,142,247,.04); }
+  tbody td {
+    padding: 10px 14px; color: var(--text);
+    white-space: nowrap; vertical-align: middle;
+    overflow: hidden; text-overflow: ellipsis;
+  }
+  tbody td:first-child { font-family: var(--font-head); font-size: 12px; color: var(--accent); }
+
+  mark { background: rgba(79,142,247,.28); color: var(--text); border-radius: 2px; padding: 0 1px; }
+
+  /* ── Column resize handle ── */
+  .col-resizer {
+    position: absolute;
+    top: 0; right: -3px;
+    width: 7px; height: 100%;
+    cursor: col-resize;
+    z-index: 20;
+    background: transparent;
+    transition: background .12s;
+  }
+  .col-resizer:hover,
+  .col-resizer.active { background: var(--accent); opacity: .55; border-radius: 2px; }
+
+  /* Lock cursor + prevent text selection while dragging */
+  body.resizing-col { cursor: col-resize !important; user-select: none !important; }
+  body.resizing-col * { cursor: col-resize !important; }
+</style>
+</head>
+<body>
+<div class="wrapper">
+
+  <header>
+    <div class="logo-mark">SS</div>
+    <div class="header-text">
+      <h1>Service Summary Tool</h1>
+      <p>Upload CPQ &amp; EBS data files to generate filtered service summaries</p>
+    </div>
+  </header>
+
+  <!-- Upload Cards -->
+  <div class="upload-grid">
+    <div class="upload-card" id="cpq-card">
+      <div class="upload-label"><span class="dot"></span>CPQ Data File</div>
+      <div class="drop-zone" id="cpq-drop">
+        <input type="file" accept=".xlsx,.xls,.csv" id="cpq-input" />
+        <div class="drop-icon">📊</div>
+        <div class="drop-text">Drop file here or <span>browse</span></div>
+      </div>
+      <div class="spinner-wrap" id="cpq-spinner"><div class="spinner"></div>Processing…</div>
+      <div class="file-badge" id="cpq-file-badge"><span>✓</span><span id="cpq-file-name"></span></div>
+      <div class="error-badge" id="cpq-error-badge"><span>✕</span><span id="cpq-error-msg"></span></div>
+    </div>
+
+    <div class="upload-card" id="ebs-card">
+      <div class="upload-label"><span class="dot ebs"></span>EBS Data File</div>
+      <div class="drop-zone" id="ebs-drop">
+        <input type="file" accept=".xlsx,.xls,.csv" id="ebs-input" />
+        <div class="drop-icon">📋</div>
+        <div class="drop-text">Drop file here or <span>browse</span></div>
+      </div>
+      <div class="spinner-wrap" id="ebs-spinner"><div class="spinner"></div>Processing…</div>
+      <div class="file-badge" id="ebs-file-badge"><span>✓</span><span id="ebs-file-name"></span></div>
+      <div class="error-badge" id="ebs-error-badge"><span>✕</span><span id="ebs-error-msg"></span></div>
+    </div>
+  </div>
+
+  <!-- CPQ Result -->
+  <div class="result-section hidden" id="cpq-result">
+    <div class="section-head">
+      <h2>CPQ Service Summary</h2>
+      <span class="badge-count" id="cpq-count"></span>
+      <div class="line"></div>
+    </div>
+    <div class="table-toolbar">
+      <input class="global-search" id="cpq-global-search" placeholder="Search all columns…" autocomplete="off" />
+      <button class="btn-clear-filters" id="cpq-clear-btn">✕ Clear filters</button>
+      <span class="filter-status" id="cpq-filter-status"></span>
+    </div>
+    <div class="table-wrap">
+      <table id="cpq-table">
+        <thead id="cpq-thead"></thead>
+        <tbody id="cpq-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- EBS Result -->
+  <div class="result-section hidden" id="ebs-result">
+    <div class="section-head">
+      <h2>EBS Service Summary</h2>
+      <span class="badge-count ebs" id="ebs-count"></span>
+      <div class="line"></div>
+    </div>
+    <div class="table-toolbar">
+      <input class="global-search" id="ebs-global-search" placeholder="Search all columns…" autocomplete="off" />
+      <button class="btn-clear-filters" id="ebs-clear-btn">✕ Clear filters</button>
+      <span class="filter-status" id="ebs-filter-status"></span>
+    </div>
+    <div class="table-wrap">
+      <table id="ebs-table">
+        <thead id="ebs-thead"></thead>
+        <tbody id="ebs-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+</div><!-- /wrapper -->
+
+<script>
+/* ══════════════════════════════════════════
+   CONSTANTS
+══════════════════════════════════════════ */
+const CPQ_REQUIRED = ['Identifier', 'Line No'];
+const EBS_REQUIRED = ['Line', 'Ordered Item'];
+const CPQ_COLUMNS  = ['Line No','Part Number','Description','QTY','UOM','Billed From Contracts','Acceptance Type','Service Item Type'];
+const EBS_COLUMNS  = ['Line','Item Description','Qty','Warehouse','Fulfillment Set','Acceptance Type'];
+const EBS_WH       = [212, 223];
+const DEFAULT_W    = 140; // default column width in px
+
+/* ══════════════════════════════════════════
+   TABLE STATE
+══════════════════════════════════════════ */
+const tableState = {
+  cpq: { rows: [], sortCol: null, sortDir: 'asc', colFilters: {}, globalFilter: '', colWidths: {} },
+  ebs: { rows: [], sortCol: null, sortDir: 'asc', colFilters: {}, globalFilter: '', colWidths: {} }
+};
+
+/* ══════════════════════════════════════════
+   READ EXCEL FILE
+══════════════════════════════════════════ */
+function readExcelFile(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = e => {
+      try {
+        const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+        resolve(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' }));
+      } catch(err) { reject(err); }
+    };
+    reader.onerror = () => reject(new Error('Read failed'));
+    reader.readAsArrayBuffer(file);
+  });
+}
+
+/* ══════════════════════════════════════════
+   VALIDATE HEADERS
+══════════════════════════════════════════ */
+function validateHeaders(rows, required) {
+  if (!rows || !rows.length) return { valid: false };
+  const actual = Object.keys(rows[0]).map(h => h.trim());
+  return { valid: required.every(r => actual.includes(r)) };
+}
+
+/* ══════════════════════════════════════════
+   BUSINESS FILTER FUNCTIONS
+══════════════════════════════════════════ */
+function filterCPQData(rows) {
+  return rows
+    .filter(r => String(r['Service Item Type'] ?? '').trim() !== '')
+    .map(r => pickCols(r, CPQ_COLUMNS));
+}
+
+function filterEBSData(rows) {
+  return rows
+    .filter(r => Number(r['Qty']) !== 0 && EBS_WH.includes(Number(r['Warehouse'])))
+    .map(r => pickCols(r, EBS_COLUMNS));
+}
+
+function pickCols(row, cols) {
+  const out = {};
+  cols.forEach(c => { out[c] = row[c] ?? ''; });
+  return out;
+}
+
+/* ══════════════════════════════════════════
+   APPLY VIEW (sort + filters)
+══════════════════════════════════════════ */
+function applyView(id, columns) {
+  const st = tableState[id];
+  let data = [...st.rows];
+
+  const g = st.globalFilter.toLowerCase();
+  if (g) data = data.filter(row => columns.some(c => String(row[c]).toLowerCase().includes(g)));
+
+  columns.forEach(col => {
+    const f = (st.colFilters[col] || '').toLowerCase();
+    if (f) data = data.filter(row => String(row[col]).toLowerCase().includes(f));
+  });
+
+  if (st.sortCol) {
+    const dir = st.sortDir === 'asc' ? 1 : -1;
+    data.sort((a, b) => {
+      const av = a[st.sortCol], bv = b[st.sortCol];
+      const an = Number(av), bn = Number(bv);
+      if (!isNaN(an) && !isNaN(bn) && av !== '' && bv !== '') return (an - bn) * dir;
+      return String(av).localeCompare(String(bv)) * dir;
+    });
+  }
+  return data;
+}
+
+/* ══════════════════════════════════════════
+   COLGROUP — apply stored widths to <col> elements
+══════════════════════════════════════════ */
+function applyColgroup(id, columns) {
+  const table = document.getElementById(id + '-table');
+  const old   = table.querySelector('colgroup');
+  if (old) old.remove();
+
+  const cg = document.createElement('colgroup');
+  columns.forEach((_, i) => {
+    const col   = document.createElement('col');
+    col.style.width = (tableState[id].colWidths[i] || DEFAULT_W) + 'px';
+    cg.appendChild(col);
+  });
+  // prepend so it comes before thead/tbody
+  table.insertBefore(cg, table.firstChild);
+}
+
+/* ══════════════════════════════════════════
+   RESIZE HANDLES — attach to sort-row <th>s
+══════════════════════════════════════════ */
+function attachResizeHandles(id, columns) {
+  const thead = document.getElementById(id + '-thead');
+  const ths   = thead.querySelectorAll('tr.sort-row th');
+
+  ths.forEach((th, colIdx) => {
+    // Remove existing handle if re-rendering
+    const old = th.querySelector('.col-resizer');
+    if (old) old.remove();
+
+    const handle = document.createElement('div');
+    handle.className = 'col-resizer';
+    handle.setAttribute('title', 'Drag to resize');
+    th.appendChild(handle);
+
+    handle.addEventListener('mousedown', e => {
+      e.preventDefault();
+      e.stopPropagation(); // don't fire sort
+
+      const startX = e.clientX;
+      const startW = tableState[id].colWidths[colIdx] || DEFAULT_W;
+
+      handle.classList.add('active');
+      document.body.classList.add('resizing-col');
+
+      const onMove = e => {
+        const newW = Math.max(40, startW + (e.clientX - startX));
+        tableState[id].colWidths[colIdx] = newW;
+        applyColgroup(id, columns);
+      };
+
+      const onUp = () => {
+        handle.classList.remove('active');
+        document.body.classList.remove('resizing-col');
+        document.removeEventListener('mousemove', onMove);
+        document.removeEventListener('mouseup', onUp);
+      };
+
+      document.addEventListener('mousemove', onMove);
+      document.addEventListener('mouseup', onUp);
+    });
+  });
+}
+
+/* ══════════════════════════════════════════
+   RENDER TABLE
+══════════════════════════════════════════ */
+function renderTable(id, columns) {
+  const st   = tableState[id];
+  const data = applyView(id, columns);
+  const thead = document.getElementById(id + '-thead');
+
+  // ── Sort header row ──
+  let sortRow = '<tr class="sort-row">';
+  columns.forEach(col => {
+    const cls   = st.sortCol === col ? (st.sortDir === 'asc' ? 'sort-asc' : 'sort-desc') : '';
+    const arrow = st.sortCol === col ? (st.sortDir === 'asc' ? '▲' : '▼') : '⇅';
+    sortRow += `<th class="${cls}" data-col="${escAttr(col)}" data-table="${id}">${escHtml(col)}<i class="sort-icon">${arrow}</i></th>`;
+  });
+  sortRow += '</tr>';
+
+  // ── Per-column filter row ──
+  let filterRow = '<tr class="filter-row">';
+  columns.forEach(col => {
+    const val = escAttr(st.colFilters[col] || '');
+    filterRow += `<th><input type="text" placeholder="Filter…" value="${val}" data-col="${escAttr(col)}" data-table="${id}" class="col-filter-input" autocomplete="off"/></th>`;
+  });
+  filterRow += '</tr>';
+
+  thead.innerHTML = sortRow + filterRow;
+
+  // Sort click handlers (stop propagation on the handle is in attachResizeHandles)
+  thead.querySelectorAll('tr.sort-row th').forEach(th => {
+    th.addEventListener('click', e => {
+      if (e.target.classList.contains('col-resizer')) return; // ignore clicks on handle
+      const col = th.dataset.col, tbl = th.dataset.table, s = tableState[tbl];
+      s.sortCol === col
+        ? (s.sortDir = s.sortDir === 'asc' ? 'desc' : 'asc')
+        : (s.sortCol = col, s.sortDir = 'asc');
+      renderTable(tbl, tbl === 'cpq' ? CPQ_COLUMNS : EBS_COLUMNS);
+    });
+  });
+
+  // Per-column filter handlers
+  thead.querySelectorAll('.col-filter-input').forEach(input => {
+    input.addEventListener('input', () => {
+      tableState[input.dataset.table].colFilters[input.dataset.col] = input.value;
+      renderTable(input.dataset.table, input.dataset.table === 'cpq' ? CPQ_COLUMNS : EBS_COLUMNS);
+    });
+  });
+
+  // ── Body ──
+  const tbody = document.getElementById(id + '-tbody');
+  const gTerm = st.globalFilter.toLowerCase();
+
+  if (data.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="${columns.length}" style="text-align:center;padding:36px;color:var(--muted);">No records match the current filters.</td></tr>`;
+  } else {
+    tbody.innerHTML = data.map(row =>
+      '<tr>' + columns.map(col => {
+        let display = escHtml(String(row[col]));
+        const colF  = (st.colFilters[col] || '').toLowerCase();
+        if (gTerm) display = highlightStr(display, gTerm);
+        if (colF && colF !== gTerm) display = highlightStr(display, colF);
+        return `<td>${display}</td>`;
+      }).join('') + '</tr>'
+    ).join('');
+  }
+
+  // ── Filter status ──
+  const isFiltered = st.globalFilter || columns.some(c => st.colFilters[c]);
+  const statusEl   = document.getElementById(id + '-filter-status');
+  statusEl.textContent = isFiltered ? `Showing ${data.length} of ${st.rows.length} rows` : '';
+  statusEl.classList.toggle('active', !!isFiltered);
+
+  // ── Column resize: inject colgroup + attach handles ──
+  applyColgroup(id, columns);
+  attachResizeHandles(id, columns);
+}
+
+/* ══════════════════════════════════════════
+   HELPERS
+══════════════════════════════════════════ */
+function highlightStr(html, term) {
+  if (!term) return html;
+  return html.replace(new RegExp(`(${term.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')})`, 'gi'), '<mark>$1</mark>');
+}
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function escAttr(s) { return String(s).replace(/"/g,'&quot;'); }
+
+/* ══════════════════════════════════════════
+   CLEAR FILTERS
+══════════════════════════════════════════ */
+function clearFilters(id, columns) {
+  const st = tableState[id];
+  st.globalFilter = ''; st.colFilters = {}; st.sortCol = null; st.sortDir = 'asc';
+  document.getElementById(id + '-global-search').value = '';
+  renderTable(id, columns);
+  document.getElementById(id + '-count').textContent =
+    st.rows.length + ' row' + (st.rows.length !== 1 ? 's' : '');
+}
+
+/* ══════════════════════════════════════════
+   UI HELPERS
+══════════════════════════════════════════ */
+const showSpinner = id => document.getElementById(id+'-spinner').classList.add('visible');
+const hideSpinner = id => document.getElementById(id+'-spinner').classList.remove('visible');
+
+function showFileBadge(id, name) {
+  document.getElementById(id+'-file-name').textContent = name;
+  document.getElementById(id+'-file-badge').classList.add('visible');
+  document.getElementById(id+'-error-badge').classList.remove('visible');
+}
+function showErrorBadge(id, msg) {
+  document.getElementById(id+'-error-msg').textContent = msg;
+  document.getElementById(id+'-error-badge').classList.add('visible');
+  document.getElementById(id+'-file-badge').classList.remove('visible');
+  document.getElementById(id+'-card').classList.add('has-error');
+  document.getElementById(id+'-card').classList.remove('has-file');
+}
+function markSuccess(id) {
+  document.getElementById(id+'-card').classList.add('has-file');
+  document.getElementById(id+'-card').classList.remove('has-error');
+}
+function showResultSection(id, total) {
+  const sec = document.getElementById(id+'-result');
+  sec.classList.remove('hidden');
+  sec.style.animation = 'none'; sec.offsetHeight; sec.style.animation = '';
+  document.getElementById(id+'-count').textContent = total + ' row' + (total !== 1 ? 's' : '');
+}
+
+/* ══════════════════════════════════════════
+   PROCESS FILES
+══════════════════════════════════════════ */
+async function processCPQ(file) {
+  showSpinner('cpq');
+  document.getElementById('cpq-result').classList.add('hidden');
+  try {
+    const rows = await readExcelFile(file);
+    if (!validateHeaders(rows, CPQ_REQUIRED).valid) {
+      hideSpinner('cpq'); showErrorBadge('cpq', 'Wrong import'); return;
+    }
+    const filtered = filterCPQData(rows);
+    const st = tableState.cpq;
+    st.rows = filtered; st.sortCol = null; st.sortDir = 'asc';
+    st.colFilters = {}; st.globalFilter = '';
+    document.getElementById('cpq-global-search').value = '';
+    renderTable('cpq', CPQ_COLUMNS);
+    hideSpinner('cpq'); showFileBadge('cpq', file.name); markSuccess('cpq');
+    showResultSection('cpq', filtered.length);
+  } catch(err) {
+    hideSpinner('cpq'); showErrorBadge('cpq', 'Failed to read file.');
+    console.error('[CPQ]', err);
+  }
+}
+
+async function processEBS(file) {
+  showSpinner('ebs');
+  document.getElementById('ebs-result').classList.add('hidden');
+  try {
+    const rows = await readExcelFile(file);
+    if (!validateHeaders(rows, EBS_REQUIRED).valid) {
+      hideSpinner('ebs'); showErrorBadge('ebs', 'Wrong import'); return;
+    }
+    const filtered = filterEBSData(rows);
+    const st = tableState.ebs;
+    st.rows = filtered; st.sortCol = null; st.sortDir = 'asc';
+    st.colFilters = {}; st.globalFilter = '';
+    document.getElementById('ebs-global-search').value = '';
+    renderTable('ebs', EBS_COLUMNS);
+    hideSpinner('ebs'); showFileBadge('ebs', file.name); markSuccess('ebs');
+    showResultSection('ebs', filtered.length);
+  } catch(err) {
+    hideSpinner('ebs'); showErrorBadge('ebs', 'Failed to read file.');
+    console.error('[EBS]', err);
+  }
+}
+
+/* ══════════════════════════════════════════
+   EVENT LISTENERS
+══════════════════════════════════════════ */
+document.getElementById('cpq-input').addEventListener('change', function(e) {
+  if (e.target.files[0]) processCPQ(e.target.files[0]); this.value = '';
+});
+document.getElementById('ebs-input').addEventListener('change', function(e) {
+  if (e.target.files[0]) processEBS(e.target.files[0]); this.value = '';
+});
+
+document.getElementById('cpq-global-search').addEventListener('input', function() {
+  tableState.cpq.globalFilter = this.value;
+  renderTable('cpq', CPQ_COLUMNS);
+});
+document.getElementById('ebs-global-search').addEventListener('input', function() {
+  tableState.ebs.globalFilter = this.value;
+  renderTable('ebs', EBS_COLUMNS);
+});
+
+document.getElementById('cpq-clear-btn').addEventListener('click', () => clearFilters('cpq', CPQ_COLUMNS));
+document.getElementById('ebs-clear-btn').addEventListener('click', () => clearFilters('ebs', EBS_COLUMNS));
+
+function setupDragDrop(zoneId, cb) {
+  const zone = document.getElementById(zoneId);
+  zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drag-over'); });
+  zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
+  zone.addEventListener('drop', e => {
+    e.preventDefault(); zone.classList.remove('drag-over');
+    if (e.dataTransfer.files[0]) cb(e.dataTransfer.files[0]);
+  });
+}
+setupDragDrop('cpq-drop', processCPQ);
+setupDragDrop('ebs-drop', processEBS);
+</script>
+</body>
+</html>
